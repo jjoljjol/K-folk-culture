@@ -46,6 +46,15 @@ python3 -m http.server 8080
 `index.html`을 **파일로 직접 열어도** 됩니다(`file://`).
 `fetch()`가 막히는 환경에서는 `assets/js/data-bundle.js`(JSON 원본을 그대로 담은 번들)로 자동 대체됩니다.
 
+### 단일 파일로 휴대하기
+
+```bash
+python3 scripts/build_single.py   # → dist/kfolk-single.html
+```
+
+CSS·JS·데이터를 모두 인라인한 **파일 하나짜리 버전**입니다. USB·메신저로 폰에 옮겨 브라우저로 열면
+offline에서도 스크랩까지 그대로 동작합니다(서비스워커는 미등록).
+
 ### PWA 설치
 
 Chrome/Edge(Android·데스크톱)에서 주소 표시줄의 설치 아이콘 또는 브라우저 메뉴 → **앱 설치 / 홈 화면에 추가**를 선택하세요.
@@ -179,11 +188,21 @@ python3 scripts/sync_folk_db.py --source folkency --keyword "굿" --limit 5 --dr
 
 | 항목 | 결과 |
 | --- | --- |
-| 데이터 검증 | `validate_data.py` 통과 — 44건, 오류 0, 경고 0 |
+| 데이터 검증 | `validate_data.py --urls` 통과 — 44건, 오류 0, 경고 0 |
 | 출처 URL | 44/44 HTTP 200 + 항목명 일치 확인 |
+| E2E(Playwright, headless Chromium) | **29/29 통과** — `tests/e2e_check.py` |
 | 콘솔 오류 | 0 (데스크톱 1440×900, 모바일 390×844) |
-| 가로 넘침 | 0 (`documentElement.scrollWidth === innerWidth`) |
+| 가로 넘침 | 0 (`scrollWidth - innerWidth = 0px`, 모든 탭·모달) |
+| 기능 | 검색·분야/분위기 필터·상세 모달·스크랩 저장·룰렛 잠금·내보내기/가져오기 왕복·테마 전환 확인 |
+| PWA | manifest 200, 서비스워커 등록 1개 |
 | 스크린샷 | `downloads/k-folk-culture-desktop.png`, `downloads/k-folk-culture-mobile.png` |
+
+E2E를 직접 다시 돌리려면:
+
+```bash
+python3 -m pip install playwright && python3 -m playwright install chromium
+python3 tests/e2e_check.py --shots downloads
+```
 
 ---
 
@@ -201,7 +220,9 @@ K-folk-culture/
 │   ├── js/data-bundle.js      # 자동 생성
 │   └── icons/ (favicon.svg, icon-192.png, icon-512.png, icon-maskable-512.png)
 ├── data/ (folklore.json, artifacts.json)
-├── scripts/ (validate_data.py, build_bundle.py, sync_folk_db.py, generate_icons.py)
+├── scripts/ (validate_data.py, build_bundle.py, build_single.py, sync_folk_db.py, generate_icons.py)
+├── tests/ (e2e_check.py)
+├── dist/ (kfolk-single.html — 파일 하나 휴대용 빌드)
 └── README.md
 ```
 

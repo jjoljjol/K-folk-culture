@@ -85,7 +85,8 @@
   }
   function josa(word, pair) {
     var parts = pair.split('/');
-    return hasBatchim(word) ? parts[1] : parts[0];
+    // '이/가' → 받침 있으면 이, 없으면 가
+    return hasBatchim(word) ? parts[0] : parts[1];
   }
 
   function today() { return new Date().toISOString(); }
@@ -142,7 +143,7 @@
 
   /* ---------------- persistence ---------------- */
   function loadStored() {
-    state.theme = store(LS.theme) || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    state.theme = store(LS.theme) || 'dark';
     state.scraps = store(LS.scraps) || Object.create(null);
     state.folders = store(LS.folders) || [];
     state.combos = store(LS.combos) || [];
@@ -178,8 +179,8 @@
   function applyTheme(t) {
     state.theme = t;
     document.documentElement.setAttribute('data-theme', t);
-    var icon = $('#theme-icon');
-    if (icon) icon.textContent = t === 'dark' ? '☾' : '☀';
+    var btn = $('#btn-theme');
+    if (btn) btn.setAttribute('aria-label', t === 'dark' ? '라이트 테마로 전환' : '다크 테마로 전환');
     store(LS.theme, t);
   }
 
@@ -835,11 +836,13 @@
   function registerSW() {
     if (!('serviceWorker' in navigator)) return;
     if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
-    window.addEventListener('load', function () {
+    var run = function () {
       navigator.serviceWorker.register('sw.js').catch(function (err) {
         debug.errors.push('sw: ' + err.message);
       });
-    });
+    };
+    if (document.readyState === 'complete') run();
+    else window.addEventListener('load', run);
   }
 
   function boot() {

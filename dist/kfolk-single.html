@@ -175,6 +175,14 @@ html[data-theme="light"] .primary-btn {
 .ghost-btn:active, .primary-btn:active { transform: translateY(0); }
 .icon-btn { padding: 6px 12px; }
 
+.ic { width: 16px; height: 16px; display: inline-block; vertical-align: -3px; }
+#btn-theme { display: inline-flex; align-items: center; gap: 6px; }
+html[data-theme="dark"] .ic-sun { display: none; }
+html[data-theme="light"] .ic-moon { display: none; }
+
+@keyframes spin-in { from { transform: rotate(-25deg); opacity: .4; } to { transform: none; opacity: 1; } }
+.ic { animation: spin-in .25s ease; }
+
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 /* ---------- tabs ---------- */
@@ -663,7 +671,9 @@ select {
   <div class="header-actions">
     <button id="btn-install" class="ghost-btn" hidden type="button" title="홈 화면에 추가">설치</button>
     <button id="btn-theme" class="ghost-btn" type="button" aria-label="테마 전환">
-      <span id="theme-icon" aria-hidden="true">☾</span><span class="hide-sm">테마</span>
+      <svg class="ic ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      <svg class="ic ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <span class="hide-sm">테마</span>
     </button>
   </div>
 </header>
@@ -952,7 +962,8 @@ window.KFOLK_DATA = {"folklore":{"schema":"k-folk-culture-data-v1","version":"1.
   }
   function josa(word, pair) {
     var parts = pair.split('/');
-    return hasBatchim(word) ? parts[1] : parts[0];
+    // '이/가' → 받침 있으면 이, 없으면 가
+    return hasBatchim(word) ? parts[0] : parts[1];
   }
 
   function today() { return new Date().toISOString(); }
@@ -1009,7 +1020,7 @@ window.KFOLK_DATA = {"folklore":{"schema":"k-folk-culture-data-v1","version":"1.
 
   /* ---------------- persistence ---------------- */
   function loadStored() {
-    state.theme = store(LS.theme) || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    state.theme = store(LS.theme) || 'dark';
     state.scraps = store(LS.scraps) || Object.create(null);
     state.folders = store(LS.folders) || [];
     state.combos = store(LS.combos) || [];
@@ -1045,8 +1056,8 @@ window.KFOLK_DATA = {"folklore":{"schema":"k-folk-culture-data-v1","version":"1.
   function applyTheme(t) {
     state.theme = t;
     document.documentElement.setAttribute('data-theme', t);
-    var icon = $('#theme-icon');
-    if (icon) icon.textContent = t === 'dark' ? '☾' : '☀';
+    var btn = $('#btn-theme');
+    if (btn) btn.setAttribute('aria-label', t === 'dark' ? '라이트 테마로 전환' : '다크 테마로 전환');
     store(LS.theme, t);
   }
 
@@ -1702,11 +1713,13 @@ window.KFOLK_DATA = {"folklore":{"schema":"k-folk-culture-data-v1","version":"1.
   function registerSW() {
     if (!('serviceWorker' in navigator)) return;
     if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
-    window.addEventListener('load', function () {
+    var run = function () {
       navigator.serviceWorker.register('sw.js').catch(function (err) {
         debug.errors.push('sw: ' + err.message);
       });
-    });
+    };
+    if (document.readyState === 'complete') run();
+    else window.addEventListener('load', run);
   }
 
   function boot() {

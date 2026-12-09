@@ -163,6 +163,14 @@ html[data-theme="light"] .primary-btn {
 .ghost-btn:active, .primary-btn:active { transform: translateY(0); }
 .icon-btn { padding: 6px 12px; }
 
+.ic { width: 16px; height: 16px; display: inline-block; vertical-align: -3px; }
+#btn-theme { display: inline-flex; align-items: center; gap: 6px; }
+html[data-theme="dark"] .ic-sun { display: none; }
+html[data-theme="light"] .ic-moon { display: none; }
+
+@keyframes spin-in { from { transform: rotate(-25deg); opacity: .4; } to { transform: none; opacity: 1; } }
+.ic { animation: spin-in .25s ease; }
+
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 /* ---------- tabs ---------- */
