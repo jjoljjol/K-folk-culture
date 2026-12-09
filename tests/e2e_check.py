@@ -162,6 +162,20 @@ def main() -> int:
             check("스크랩북: 항목 표시", page.locator(".scrap-item").count() >= 1)
             check("스크랩북: 가로 넘침 없음", overflow(page) <= 0, f"overflow={overflow(page)}px")
 
+            # 폴더 추가
+            page.fill("#new-folder", "E2E 폴더")
+            page.click("#btn-add-folder")
+            page.wait_for_timeout(200)
+            check("폴더 추가", page.locator("#io-folder-count").inner_text() == "1")
+
+            # 룰렛 조합 저장
+            page.click('.tab[data-view="roulette"]')
+            page.click("#btn-roll-save")
+            page.wait_for_timeout(200)
+            page.click('.tab[data-view="scrap"]')
+            page.wait_for_timeout(250)
+            check("룰렛 조합 스크랩", page.locator("[data-combo]").count() == 1)
+
             # 내보내기
             page.click('.tab[data-view="io"]')
             page.wait_for_timeout(150)
@@ -174,12 +188,25 @@ def main() -> int:
             check("내보내기: 스키마", exported.get("schema") == "k-folk-culture-export-v1", dl.suggested_filename)
             check("내보내기: 스크랩 1건", len(exported.get("items", [])) == 1)
             check("내보내기: 원본 스냅샷 포함", bool(exported["items"][0].get("snapshot")))
+            check("내보내기: 조합·폴더 포함", len(exported.get("combos", [])) == 1 and len(exported.get("folders", [])) == 1)
 
-            # 가져오기(왕복)
-            page.set_input_files("#import-file", str(tmp))
-            page.wait_for_timeout(600)
-            msg = page.locator("#io-message").inner_text()
-            check("가져오기: 메시지", "가져오기 완료" in msg or "지원하지" in msg, msg[:60])
+            # 가져오기(새 프로필에서 왕복)
+            c2 = browser.new_context(viewport={"width": 1200, "height": 800}, locale="ko-KR")
+            p2 = c2.new_page()
+            p2.on("console", lambda m: console_errors.append(f"import.console.{m.type}: {m.text}") if m.type == "error" else None)
+            p2.on("pageerror", lambda e: page_errors.append(f"import.pageerror: {e}"))
+            p2.goto(base + "/index.html", wait_until="load")
+            p2.wait_for_function("window.__kfolkDebug && window.__kfolkDebug.ready === true", timeout=15000)
+            p2.click('.tab[data-view="io"]')
+            p2.set_input_files("#import-file", str(tmp))
+            p2.wait_for_timeout(800)
+            msg = p2.locator("#io-message").inner_text()
+            check("가져오기: 스크랩 추가", "스크랩 1건" in msg, msg[:60])
+            check("가져오기: 폴더·조합 복원", p2.locator("#io-folder-count").inner_text() == "1")
+            p2.click('.tab[data-view="scrap"]')
+            p2.wait_for_timeout(200)
+            check("가져오기: 스크랩북 표시", p2.locator("[data-combo]").count() == 1)
+            c2.close()
 
             # 테마
             theme_before = page.evaluate("document.documentElement.getAttribute('data-theme')")

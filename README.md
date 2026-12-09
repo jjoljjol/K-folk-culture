@@ -190,10 +190,11 @@ python3 scripts/sync_folk_db.py --source folkency --keyword "굿" --limit 5 --dr
 | --- | --- |
 | 데이터 검증 | `validate_data.py --urls` 통과 — 44건, 오류 0, 경고 0 |
 | 출처 URL | 44/44 HTTP 200 + 항목명 일치 확인 |
-| E2E(Playwright, headless Chromium) | **29/29 통과** — `tests/e2e_check.py` |
+| E2E(Playwright, headless Chromium) | **34/34 통과** — `tests/e2e_check.py` |
 | 콘솔 오류 | 0 (데스크톱 1440×900, 모바일 390×844) |
 | 가로 넘침 | 0 (`scrollWidth - innerWidth = 0px`, 모든 탭·모달) |
-| 기능 | 검색·분야/분위기 필터·상세 모달·스크랩 저장·룰렛 잠금·내보내기/가져오기 왕복·테마 전환 확인 |
+| 기능 | 검색·분야/분위기 필터·상세 모달·스크랩 저장·폴더·룰렛 잠금·조합 저장·내보내기/가져오기 왕복·테마 전환 확인 |
+| 명암 대비 | 다크 본문 14.4:1 / 보조 6.4:1, 라이트 본문 15.1:1 / 보조 5.9:1 (WCAG AA 충족) |
 | PWA | manifest 200, 서비스워커 등록 1개 |
 | 스크린샷 | `downloads/k-folk-culture-desktop.png`, `downloads/k-folk-culture-mobile.png` |
 
