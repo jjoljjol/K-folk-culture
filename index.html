@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>K-Folk Culture · 한국 민속·판타지 소재 DB</title>
+<meta name="description" content="판타지·민속 소설 집필용 한국 민속·토속·유물 소재 개인 DB. 사실 기록과 창작 변주를 분리해 보관합니다." />
+<meta name="color-scheme" content="dark light" />
+<meta name="theme-color" content="#12100e" media="(prefers-color-scheme: dark)" />
+<meta name="theme-color" content="#f6f1e7" media="(prefers-color-scheme: light)" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
+<link rel="stylesheet" href="assets/css/app.css" />
+</head>
+<body>
+<a class="skip-link" href="#main">본문으로 건너뛰기</a>
+
+<header class="site-header">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">甕</span>
+    <div class="brand-text">
+      <h1>K-Folk Culture</h1>
+      <p>한국 민속·판타지 소재 DB <span class="dim">· 사실과 창작을 분리해 보관</span></p>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button id="btn-install" class="ghost-btn" hidden type="button" title="홈 화면에 추가">설치</button>
+    <button id="btn-theme" class="ghost-btn" type="button" aria-label="테마 전환">
+      <span id="theme-icon" aria-hidden="true">☾</span><span class="hide-sm">테마</span>
+    </button>
+  </div>
+</header>
+
+<nav class="tabs" aria-label="주요 화면">
+  <button class="tab is-active" data-view="db" type="button">소재 DB <span class="tab-count" id="count-db">0</span></button>
+  <button class="tab" data-view="roulette" type="button">설정 룰렛</button>
+  <button class="tab" data-view="scrap" type="button">스크랩북 <span class="tab-count" id="count-scrap">0</span></button>
+  <button class="tab" data-view="io" type="button">내보내기·가져오기</button>
+</nav>
+
+<main id="main">
+
+  <!-- ============ 소재 DB ============ -->
+  <section id="view-db" class="view is-active" aria-labelledby="h-db">
+    <h2 id="h-db" class="view-title">소재 탐색</h2>
+    <p class="view-desc">박물관·민속대백과의 실제 항목을 <strong>사실</strong>로, 집필용 아이디어를 <strong>창작 변주</strong>로 분리해 수록했습니다. 카드의 <span class="legend-fact">사실</span> / <span class="legend-creative">창작</span> 표기를 확인하세요.</p>
+
+    <div class="filter-panel">
+      <div class="search-row">
+        <label class="search-field">
+          <span class="sr-only">검색</span>
+          <input id="search" type="search" placeholder="이름·이칭·키워드·지역 검색 (예: 성주, 방울, 저승)" autocomplete="off" />
+        </label>
+        <button id="btn-reset" class="ghost-btn" type="button">초기화</button>
+      </div>
+      <div class="filter-row">
+        <span class="filter-label">분야</span>
+        <div id="filter-category" class="chips" role="group" aria-label="분야 필터"></div>
+      </div>
+      <div class="filter-row">
+        <span class="filter-label">분위기</span>
+        <div id="filter-mood" class="chips" role="group" aria-label="분위기 필터"></div>
+      </div>
+      <div class="filter-row">
+        <span class="filter-label">지역</span>
+        <select id="filter-region" aria-label="지역 필터"><option value="">전체 지역</option></select>
+        <span class="filter-label">자료 종류</span>
+        <select id="filter-doctype" aria-label="자료 종류 필터">
+          <option value="">전체</option>
+          <option value="folklore">민속·전승</option>
+          <option value="artifact">유물·의례기</option>
+        </select>
+        <label class="check-label"><input id="filter-scrap" type="checkbox" /> 스크랩만</label>
+      </div>
+      <p class="result-line"><span id="result-count">0</span>건 표시 중 <span id="result-filtered" class="dim"></span></p>
+    </div>
+
+    <div id="item-grid" class="item-grid" aria-live="polite"></div>
+    <p id="empty-db" class="empty" hidden>조건에 맞는 소재가 없습니다. 필터를 초기화해 보세요.</p>
+  </section>
+
+  <!-- ============ 룰렛 ============ -->
+  <section id="view-roulette" class="view" aria-labelledby="h-roulette">
+    <h2 id="h-roulette" class="view-title">소설 설정 룰렛</h2>
+    <p class="view-desc"><strong>[존재·신격] × [매개 유물] × [금기·대가]</strong>를 무작위로 조합해 창작 시드를 만듭니다. 슬롯마다 🔒를 눌러 마음에 든 요소를 고정하세요.</p>
+
+    <div class="roulette">
+      <div class="slot" data-slot="being">
+        <div class="slot-head"><span class="slot-tag">존재 · 신격</span><button class="lock-btn" data-lock="being" type="button" aria-pressed="false" title="이 슬롯 고정">🔓</button></div>
+        <p class="slot-name" id="slot-being">—</p>
+        <p class="slot-meta" id="meta-being"></p>
+      </div>
+      <div class="slot-x" aria-hidden="true">×</div>
+      <div class="slot" data-slot="object">
+        <div class="slot-head"><span class="slot-tag">매개 유물</span><button class="lock-btn" data-lock="object" type="button" aria-pressed="false" title="이 슬롯 고정">🔓</button></div>
+        <p class="slot-name" id="slot-object">—</p>
+        <p class="slot-meta" id="meta-object"></p>
+      </div>
+      <div class="slot-x" aria-hidden="true">×</div>
+      <div class="slot" data-slot="taboo">
+        <div class="slot-head"><span class="slot-tag">금기 · 대가</span><button class="lock-btn" data-lock="taboo" type="button" aria-pressed="false" title="이 슬롯 고정">🔓</button></div>
+        <p class="slot-name slot-taboo" id="slot-taboo">—</p>
+        <p class="slot-meta" id="meta-taboo"></p>
+      </div>
+    </div>
+
+    <div class="roulette-actions">
+      <button id="btn-roll" class="primary-btn" type="button">조합하기</button>
+      <button id="btn-roll-copy" class="ghost-btn" type="button">시드 문장 복사</button>
+      <button id="btn-roll-save" class="ghost-btn" type="button">이 조합 메모에 저장</button>
+    </div>
+
+    <div class="seed-box">
+      <p class="seed-label">창작 시드 <span class="legend-creative">창작</span></p>
+      <p id="seed-text" class="seed-text">아직 조합하지 않았습니다. ‘조합하기’를 눌러 주세요.</p>
+    </div>
+
+    <div class="history">
+      <h3>최근 조합</h3>
+      <ol id="roll-history" class="history-list"><li class="dim">기록 없음</li></ol>
+    </div>
+  </section>
+
+  <!-- ============ 스크랩북 ============ -->
+  <section id="view-scrap" class="view" aria-labelledby="h-scrap">
+    <h2 id="h-scrap" class="view-title">내 집필 스크랩북</h2>
+    <p class="view-desc">북마크한 소재에 <strong>작품 폴더</strong>와 <strong>나만의 변주 메모</strong>를 붙여 이 기기에만 저장합니다(서버 전송 없음).</p>
+
+    <div class="scrap-toolbar">
+      <label class="search-field">
+        <span class="sr-only">폴더 이름</span>
+        <input id="new-folder" type="text" placeholder="새 폴더 이름 (예: 무속 누아르)" maxlength="24" />
+      </label>
+      <button id="btn-add-folder" class="ghost-btn" type="button">폴더 추가</button>
+      <select id="filter-folder" aria-label="폴더 필터"><option value="">전체 폴더</option></select>
+    </div>
+
+    <div id="scrap-list" class="scrap-list"></div>
+    <p id="empty-scrap" class="empty" hidden>아직 스크랩한 소재가 없습니다. 소재 DB 카드의 <strong>☆ 스크랩</strong>을 눌러 담아 보세요.</p>
+  </section>
+
+  <!-- ============ 내보내기 / 가져오기 ============ -->
+  <section id="view-io" class="view" aria-labelledby="h-io">
+    <h2 id="h-io" class="view-title">JSON 내보내기 · 가져오기</h2>
+    <p class="view-desc">소설 집필 앱에서 그대로 불러올 수 있는 표준 스키마 <code>k-folk-culture-export-v1</code>으로 저장합니다. 스크랩·폴더·메모·원본 소재 스냅샷이 함께 담깁니다.</p>
+
+    <div class="io-grid">
+      <div class="panel">
+        <h3>내보내기</h3>
+        <p class="dim">파일명 <code>k-folk-culture-export-v1.json</code></p>
+        <dl class="stat-list">
+          <div><dt>스크랩</dt><dd id="io-scrap-count">0</dd></div>
+          <div><dt>폴더</dt><dd id="io-folder-count">0</dd></div>
+          <div><dt>소재 DB</dt><dd id="io-item-count">0</dd></div>
+        </dl>
+        <div class="panel-actions">
+          <button id="btn-export-scrap" class="primary-btn" type="button">스크랩 내보내기</button>
+          <button id="btn-export-all" class="ghost-btn" type="button">DB 전체 내보내기</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>가져오기</h3>
+        <p class="dim">내보낸 JSON을 불러와 이 기기의 스크랩과 병합합니다. 같은 소재는 메모가 있는 쪽을 남깁니다.</p>
+        <label class="file-field">
+          <input id="import-file" type="file" accept="application/json,.json" />
+          <span>JSON 파일 선택</span>
+        </label>
+        <p id="io-message" class="io-message" role="status"></p>
+      </div>
+    </div>
+
+    <details class="schema-doc">
+      <summary>내보내기 스키마 보기</summary>
+<pre><code>{
+  "schema": "k-folk-culture-export-v1",
+  "exported_at": "2026-12-09T10:00:00.000Z",
+  "app": { "name": "K-Folk Culture", "version": "1.0.0" },
+  "counts": { "items": 1, "folders": 1 },
+  "folders": [ { "id": "f_...", "name": "무속 누아르", "created_at": "..." } ],
+  "items": [
+    {
+      "item_id": "folk-seongju",
+      "name": "성주",
+      "doc_type": "folklore",
+      "category": "신앙",
+      "folder_id": "f_...",
+      "folder_name": "무속 누아르",
+      "memo": "성주가 집을 떠나는 순간을 1장으로.",
+      "saved_at": "2026-12-09T09:00:00.000Z",
+      "source": { "label": "...", "url": "https://..." },
+      "creative": { "hooks": ["..."], "taboo": "...", "cost": "..." },
+      "snapshot": { "...": "내보낼 당시의 소재 원본" }
+    }
+  ]
+}</code></pre>
+    </details>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <p><strong>K-Folk Culture</strong> · 개인 집필용 소재 DB · 데이터는 이 브라우저에만 저장됩니다.</p>
+  <p class="dim">사실 정보 출처: 국립민속박물관 한국민속대백과사전 · 국립중앙박물관 소장품 · 국가유산포털 · 한국민족문화대백과사전 · 국립국어원 표준국어대사전. 창작 변주는 사실 기록이 아닙니다.</p>
+  <p class="dim">© AIorSI · jjoljjol</p>
+</footer>
+
+<!-- 상세 모달 -->
+<div id="modal" class="modal" hidden>
+  <div class="modal-backdrop" data-close="1"></div>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-head">
+      <div>
+        <p class="modal-kicker" id="modal-kicker"></p>
+        <h2 id="modal-title">—</h2>
+      </div>
+      <button id="modal-close" class="ghost-btn icon-btn" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="assets/js/data-bundle.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>

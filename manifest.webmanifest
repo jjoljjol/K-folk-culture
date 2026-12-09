@@ -1,0 +1,21 @@
+{
+  "name": "K-Folk Culture · 한국 민속·판타지 소재 DB",
+  "short_name": "K-Folk",
+  "description": "판타지·민속 소설 집필용 한국 민속·토속·유물 소재 개인 DB. 사실 기록과 창작 변주를 분리해 보관합니다.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "id": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#131009",
+  "theme_color": "#131009",
+  "categories": ["books", "education", "productivity"],
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
