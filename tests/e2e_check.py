@@ -65,9 +65,15 @@ def main() -> int:
     ap.add_argument("--json", default="", help="결과 JSON 저장 경로")
     args = ap.parse_args()
 
-    libdir = ROOT.parent / ".libs" / "sys" / "usr" / "lib" / "x86_64-linux-gnu"
-    if libdir.exists():
-        os.environ["LD_LIBRARY_PATH"] = str(libdir) + ":" + os.environ.get("LD_LIBRARY_PATH", "")
+    candidates = [
+        os.environ.get("KFC_LDLIB", ""),
+        str(ROOT.parent / ".libs" / "sys" / "usr" / "lib" / "x86_64-linux-gnu"),
+        "/workspace/.libs/sys/usr/lib/x86_64-linux-gnu",
+    ]
+    for candidate in candidates:
+        if candidate and Path(candidate).is_dir():
+            os.environ["LD_LIBRARY_PATH"] = candidate + ":" + os.environ.get("LD_LIBRARY_PATH", "")
+            break
 
     from playwright.sync_api import sync_playwright
 
