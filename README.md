@@ -196,6 +196,7 @@ python3 scripts/sync_folk_db.py --source folkency --keyword "굿" --limit 5 --dr
 | 기능 | 검색·분야/분위기 필터·상세 모달·스크랩 저장·폴더·룰렛 잠금·조합 저장·내보내기/가져오기 왕복·테마 전환 확인 |
 | 명암 대비 | 다크 본문 14.4:1 / 보조 6.4:1, 라이트 본문 15.1:1 / 보조 5.9:1 (WCAG AA 충족) |
 | PWA | manifest 200, 서비스워커 등록 1개 |
+| 오프라인 | `file://index.html`·`dist/kfolk-single.html` 둘 다 44건 렌더, 콘솔 오류 0, 넘침 0 |
 | 스크린샷 | `downloads/k-folk-culture-desktop.png`, `downloads/k-folk-culture-mobile.png` |
 
 E2E를 직접 다시 돌리려면:

@@ -124,6 +124,14 @@
 
   function loadData() {
     var fallback = window.KFOLK_DATA || null;
+    // file:// 로 직접 연 경우 fetch가 차단되므로 번들을 바로 쓴다(콘솔 오류 방지)
+    if (location.protocol === 'file:' && fallback && fallback.folklore && fallback.artifacts) {
+      return Promise.resolve().then(function () {
+        var items = normalize(fallback.folklore).concat(normalize(fallback.artifacts));
+        items.forEach(function (it) { state.byId[it.id] = it; });
+        state.items = items;
+      });
+    }
     var jobs = [
       fetchJSON('data/folklore.json').catch(function (err) {
         if (fallback && fallback.folklore) return fallback.folklore;
@@ -386,8 +394,8 @@
       return place + '에서 ' + object.name + josa(object.name, '이/가') + ' 발견되었다. 그것을 든 자에게 ' + being.name + josa(being.name, '이/가') + ' 이름을 묻는다.\n' +
         '금기 — ' + taboo.text + '\n대가 — ' + object.creative.cost;
     }
-    return being.name + josa(being.name, '은/는') + ' ' + object.name + josa(object.name, '을/를') + ' 삼킨 채 ' + place + '에 남았다. 남은 것은 ' + taboo.text + '\n' +
-      '대가 — ' + being.creative.cost;
+    return being.name + josa(being.name, '은/는') + ' ' + object.name + josa(object.name, '을/를') + ' 삼킨 채 ' + place + '에 남았다.\n' +
+      '금기 — ' + taboo.text + '\n대가 — ' + being.creative.cost;
   }
 
   function renderSlots() {

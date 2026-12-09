@@ -142,7 +142,8 @@ def main() -> int:
             # 룰렛
             page.click('.tab[data-view="roulette"]')
             page.click("#btn-roll")
-            page.wait_for_timeout(200)
+            page.wait_for_function("!document.querySelector('#seed-text').textContent.includes('아직 조합하지')", timeout=5000)
+            page.wait_for_timeout(100)
             seed = page.locator("#seed-text").inner_text()
             check("룰렛: 시드 문장 생성", len(seed) > 40 and "금기" in seed and "대가" in seed, seed.split("\n")[0][:50])
             being_before = page.locator("#slot-being").inner_text()
@@ -199,7 +200,7 @@ def main() -> int:
             p2.wait_for_function("window.__kfolkDebug && window.__kfolkDebug.ready === true", timeout=15000)
             p2.click('.tab[data-view="io"]')
             p2.set_input_files("#import-file", str(tmp))
-            p2.wait_for_timeout(800)
+            p2.wait_for_function("document.querySelector('#io-message').textContent.includes('가져오기 완료')", timeout=8000)
             msg = p2.locator("#io-message").inner_text()
             check("가져오기: 스크랩 추가", "스크랩 1건" in msg, msg[:60])
             check("가져오기: 폴더·조합 복원", p2.locator("#io-folder-count").inner_text() == "1")
