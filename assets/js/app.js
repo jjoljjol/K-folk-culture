@@ -6,13 +6,13 @@
   var APP_VERSION = '1.0.0';
   var LS = {
     theme: 'kfc.theme',
+    lang: 'kfc.lang',
     scraps: 'kfc.scraps.v1',
     folders: 'kfc.folders.v1',
     combos: 'kfc.combos.v1'
   };
   var CATEGORY_ORDER = ['신앙', '의례', '요괴·전승', '유물·매개체', '금기·세시'];
   var MOODS = ['어두움', '신성', '기괴', '주술', '생멸'];
-  var DOC_LABEL = { folklore: '민속·전승', artifact: '유물·의례기' };
   var REGION_ORDER = ['전국', '서울', '경기', '강원', '충청', '전라', '경상', '제주'];
 
   var debug = { errors: [], ready: false, version: APP_VERSION };
@@ -35,6 +35,7 @@
     scrapOnly: false,
     folder: '',
     theme: 'dark',
+    lang: 'ko',
     scraps: Object.create(null),
     folders: [],
     combos: [],
@@ -75,6 +76,23 @@
     toast._t = setTimeout(function () { el.hidden = true; }, 2600);
   }
 
+  /* i18n helpers (assets/js/i18n.js 가 먼저 로드된다) */
+  function t(key, vars) { return window.I18N.t(key, vars); }
+  function g(kind, ko) { return window.I18N.gloss(kind, ko); }
+  /* 소재 표시명: EN 모드에서는 한국어 이름 + 로마자 표기, KO 모드에서는 이름만.
+     이름은 절대 번역하지 않는다 (산신 (Sanshin) 규칙). */
+  function dispName(it) {
+    if (!it) return '';
+    var r = window.I18N.roman(it.id);
+    return (state.lang === 'en' && r) ? it.name + ' (' + r + ')' : it.name;
+  }
+  /* 폴더 표시명: '미분류'만 언어에 따라 표시를 바꾸고, 실제 폴더명은 그대로 둔다.
+     내보내기/가져오기(데이터)는 folderName()의 한국어 값을 쓴다. */
+  function dispFolderName(fid) {
+    var n = folderName(fid);
+    return (state.lang === 'en' && n === '미분류') ? t('folder.uncategorized') : n;
+  }
+
   var HANGUL_START = 0xac00, HANGUL_END = 0xd7a3;
   function hasBatchim(word) {
     var w = String(word || '').trim();
@@ -113,8 +131,9 @@
       it.creative.taboo = it.creative.taboo || '';
       it.creative.cost = it.creative.cost || '';
       it.creative.keywords = it.creative.keywords || [];
+      it.roman = window.I18N.roman(it.id) || '';
       it.search = [
-        it.name, it.hanja, it.aliases.join(' '), it.summary, it.place, it.region,
+        it.name, it.roman, it.hanja, it.aliases.join(' '), it.summary, it.place, it.region,
         it.category, it.sub, it.source && it.source.entry, it.source && it.source.label,
         it.tags.join(' '), it.creative.keywords.join(' '), it.facts.join(' ')
       ].join(' ').toLowerCase();
@@ -152,6 +171,8 @@
   /* ---------------- persistence ---------------- */
   function loadStored() {
     state.theme = store(LS.theme) || 'dark';
+    state.lang = store(LS.lang) || 'ko';
+    if (state.lang !== 'ko' && state.lang !== 'en') state.lang = 'ko';
     state.scraps = store(LS.scraps) || Object.create(null);
     state.folders = store(LS.folders) || [];
     state.combos = store(LS.combos) || [];
@@ -168,10 +189,10 @@
     if (!item) return;
     if (state.scraps[id]) {
       delete state.scraps[id];
-      toast('스크랩에서 뺐습니다 · ' + item.name);
+      toast(t('toast.scrapRemoved', { name: dispName(item) }));
     } else {
       state.scraps[id] = { id: id, folderId: '', memo: '', savedAt: today() };
-      toast('스크랩했습니다 · ' + item.name);
+      toast(t('toast.scrapAdded', { name: dispName(item) }));
     }
     saveScraps();
     refreshAll();
@@ -183,27 +204,40 @@
     return f ? f.name : '미분류';
   }
 
-  /* ---------------- theme ---------------- */
+  /* ---------------- theme & language ---------------- */
   function applyTheme(t) {
     state.theme = t;
     document.documentElement.setAttribute('data-theme', t);
     var btn = $('#btn-theme');
-    if (btn) btn.setAttribute('aria-label', t === 'dark' ? '라이트 테마로 전환' : '다크 테마로 전환');
+    if (btn) btn.setAttribute('aria-label', t === 'dark' ? window.I18N.t('theme.toLight') : window.I18N.t('theme.toDark'));
     store(LS.theme, t);
+  }
+
+  /* 언어 전환: 정적 DOM 교체 + 동적 뷰 다시 렌더. KO 기본, 선택은 kfc.lang에 저장. */
+  function applyLang(lang, render) {
+    state.lang = (lang === 'en') ? 'en' : 'ko';
+    window.I18N.lang = state.lang;
+    store(LS.lang, state.lang);
+    window.I18N.applyStatic(state.lang);
+    var btn = $('#btn-lang');
+    if (btn) btn.setAttribute('aria-label', state.lang === 'ko' ? window.I18N.t('lang.toEn') : window.I18N.t('lang.toKo'));
+    var themeBtn = $('#btn-theme');
+    if (themeBtn) themeBtn.setAttribute('aria-label', state.theme === 'dark' ? window.I18N.t('theme.toLight') : window.I18N.t('theme.toDark'));
+    if (render !== false) refreshAll();
   }
 
   /* ---------------- filters / render DB ---------------- */
   function buildFilters() {
     var catBox = $('#filter-category');
-    catBox.innerHTML = [{ v: '', label: '전체' }].concat(CATEGORY_ORDER.map(function (c) { return { v: c, label: c }; }))
+    catBox.innerHTML = [{ v: '', label: t('filter.all') }].concat(CATEGORY_ORDER.map(function (c) { return { v: c, label: c }; }))
       .map(function (o) {
-        return '<button class="chip' + (state.cat === o.v ? ' is-active' : '') + '" data-cat="' + esc(o.v) + '" type="button">' + esc(o.label) + '</button>';
+        return '<button class="chip' + (state.cat === o.v ? ' is-active' : '') + '" data-cat="' + esc(o.v) + '" type="button">' + esc(g('category', o.label)) + '</button>';
       }).join('');
 
     var moodBox = $('#filter-mood');
-    moodBox.innerHTML = [{ v: '', label: '전체' }].concat(MOODS.map(function (m) { return { v: m, label: m }; }))
+    moodBox.innerHTML = [{ v: '', label: t('filter.all') }].concat(MOODS.map(function (m) { return { v: m, label: m }; }))
       .map(function (o) {
-        return '<button class="chip' + (state.mood === o.v ? ' is-active' : '') + '" data-mood="' + esc(o.v) + '" type="button">' + esc(o.label) + '</button>';
+        return '<button class="chip' + (state.mood === o.v ? ' is-active' : '') + '" data-mood="' + esc(o.v) + '" type="button">' + esc(g('mood', o.label)) + '</button>';
       }).join('');
 
     var regions = [];
@@ -217,15 +251,15 @@
       return ia - ib || a.localeCompare(b, 'ko');
     });
     var sel = $('#filter-region');
-    sel.innerHTML = '<option value="">전체 지역</option>' + regions.map(function (r) {
-      return '<option value="' + esc(r) + '"' + (state.region === r ? ' selected' : '') + '>' + esc(r) + '</option>';
+    sel.innerHTML = '<option value="">' + esc(t('filter.allRegions')) + '</option>' + regions.map(function (r) {
+      return '<option value="' + esc(r) + '"' + (state.region === r ? ' selected' : '') + '>' + esc(g('region', r)) + '</option>';
     }).join('');
 
     $('#filter-doctype').value = state.docType;
     $('#filter-scrap').checked = state.scrapOnly;
 
     var folderSel = $('#filter-folder');
-    folderSel.innerHTML = '<option value="">전체 폴더</option>' + state.folders.map(function (f) {
+    folderSel.innerHTML = '<option value="">' + esc(t('scrap.allFolders')) + '</option>' + state.folders.map(function (f) {
       return '<option value="' + esc(f.id) + '"' + (state.folder === f.id ? ' selected' : '') + '>' + esc(f.name) + '</option>';
     }).join('');
   }
@@ -258,19 +292,19 @@
       '<article class="card' + (saved ? ' is-scrapped' : '') + '" data-id="' + esc(it.id) + '">' +
         '<div class="card-top">' +
           '<div class="card-badges">' +
-            '<span class="badge cat">' + esc(it.category) + '</span>' +
-            '<span class="badge doc">' + esc(DOC_LABEL[it.doc_type] || it.doc_type) + '</span>' +
-            (it.region ? '<span class="badge">' + esc(it.region) + '</span>' : '') +
+            '<span class="badge cat">' + esc(g('category', it.category)) + '</span>' +
+            '<span class="badge doc">' + esc(t(it.doc_type === 'artifact' ? 'doctype.artifact' : 'doctype.folklore')) + '</span>' +
+            (it.region ? '<span class="badge">' + esc(g('region', it.region)) + '</span>' : '') +
           '</div>' +
         '</div>' +
-        '<h3 class="card-name">' + esc(it.name) + (it.hanja && it.hanja !== '—' ? '<small>' + esc(it.hanja) + '</small>' : '') + '</h3>' +
+        '<h3 class="card-name">' + esc(dispName(it)) + (it.hanja && it.hanja !== '—' ? '<small>' + esc(it.hanja) + '</small>' : '') + '</h3>' +
         (it.aliases.length ? '<p class="card-aliases">' + esc(it.aliases.slice(0, 3).join(' · ')) + '</p>' : '') +
         '<p class="card-summary">' + esc(it.summary) + '</p>' +
-        (hook ? '<div class="card-hook"><b>창작 훅</b>' + esc(hook) + '</div>' : '') +
+        (hook ? '<div class="card-hook"><b>' + esc(t('card.hookLabel')) + '</b>' + esc(hook) + '</div>' : '') +
         '<div class="card-foot">' +
           '<div class="card-actions">' +
-            '<button class="mini-btn" data-open="' + esc(it.id) + '" type="button">자세히</button>' +
-            '<button class="mini-btn' + (saved ? ' on' : '') + '" data-scrap="' + esc(it.id) + '" type="button" aria-pressed="' + saved + '">' + (saved ? '★ 스크랩됨' : '☆ 스크랩') + '</button>' +
+            '<button class="mini-btn" data-open="' + esc(it.id) + '" type="button">' + esc(t('card.details')) + '</button>' +
+            '<button class="mini-btn' + (saved ? ' on' : '') + '" data-scrap="' + esc(it.id) + '" type="button" aria-pressed="' + saved + '">' + esc(saved ? t('card.scrapped') : t('card.scrap')) + '</button>' +
           '</div>' +
           '<span class="dim" style="font-size:.72rem">' + esc(it.source && it.source.org ? it.source.org : '') + '</span>' +
         '</div>' +
@@ -281,7 +315,7 @@
     var list = currentList();
     $('#item-grid').innerHTML = list.map(cardHTML).join('');
     $('#result-count').textContent = list.length;
-    $('#result-filtered').textContent = list.length === state.items.length ? '' : '(전체 ' + state.items.length + '건)';
+    $('#result-filtered').textContent = list.length === state.items.length ? '' : t('db.filtered', { n: state.items.length });
     $('#empty-db').hidden = list.length !== 0;
     $('#count-db').textContent = state.items.length;
   }
@@ -295,37 +329,37 @@
       return '<option value="' + esc(f.id) + '"' + (sc && sc.folderId === f.id ? ' selected' : '') + '>' + esc(f.name) + '</option>';
     }).join('');
 
-    $('#modal-kicker').textContent = [it.category, it.sub, it.region, it.era].filter(Boolean).join(' · ');
-    $('#modal-title').textContent = it.name + (it.hanja && it.hanja !== '—' ? ' (' + it.hanja + ')' : '');
+    $('#modal-kicker').textContent = [g('category', it.category), it.sub, g('region', it.region), it.era].filter(Boolean).join(' · ');
+    $('#modal-title').textContent = dispName(it) + (it.hanja && it.hanja !== '—' ? ' (' + it.hanja + ')' : '');
     $('#modal-body').innerHTML = '' +
       '<div class="block block-fact">' +
-        '<div class="block-head"><h3>사실 기록</h3><span class="legend-fact">출처 기반</span></div>' +
+        '<div class="block-head"><h3>' + esc(t('modal.factTitle')) + '</h3><span class="legend-fact">' + esc(t('modal.factBadge')) + '</span></div>' +
         '<p style="font-size:.95rem">' + esc(it.summary) + '</p>' +
         (it.facts.length ? '<ul class="fact-list">' + it.facts.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>' : '') +
-        '<p class="src-line">출처 · ' + esc(it.source.label) + ' / ' + esc(it.source.entry) + '<br />' +
+        '<p class="src-line">' + esc(t('modal.source')) + ' ' + esc(it.source.label) + ' / ' + esc(it.source.entry) + '<br />' +
           '<a href="' + esc(it.source.url) + '" target="_blank" rel="noopener noreferrer">' + esc(it.source.url) + '</a>' +
-          (it.source.verified ? '<br />확인일 ' + esc(it.source.verified) : '') + '</p>' +
+          (it.source.verified ? '<br />' + esc(t('modal.verified')) + ' ' + esc(it.source.verified) : '') + '</p>' +
       '</div>' +
       '<div class="block block-creative">' +
-        '<div class="block-head"><h3>창작 변주</h3><span class="legend-creative">사실 아님 · 집필용</span></div>' +
+        '<div class="block-head"><h3>' + esc(t('modal.creativeTitle')) + '</h3><span class="legend-creative">' + esc(t('modal.creativeBadge')) + '</span></div>' +
         '<ul class="hook-list">' + it.creative.hooks.map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('') + '</ul>' +
         '<dl class="kv">' +
-          '<dt>금기</dt><dd>' + esc(it.creative.taboo) + '</dd>' +
-          '<dt>대가</dt><dd>' + esc(it.creative.cost) + '</dd>' +
-          '<dt>키워드</dt><dd>' + esc(it.creative.keywords.join(' · ')) + '</dd>' +
+          '<dt>' + esc(t('modal.taboo')) + '</dt><dd>' + esc(it.creative.taboo) + '</dd>' +
+          '<dt>' + esc(t('modal.cost')) + '</dt><dd>' + esc(it.creative.cost) + '</dd>' +
+          '<dt>' + esc(t('modal.keywords')) + '</dt><dd>' + esc(it.creative.keywords.join(' · ')) + '</dd>' +
         '</dl>' +
-        (it.tags.length ? '<div class="tag-row" style="margin-top:10px">' + it.tags.map(function (t) { return '<span class="badge">#' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
+        (it.tags.length ? '<div class="tag-row" style="margin-top:10px">' + it.tags.map(function (t2) { return '<span class="badge">#' + esc(t2) + '</span>'; }).join('') + '</div>' : '') +
       '</div>' +
       '<div>' +
-        '<div class="block-head"><h3>나의 메모</h3><span class="dim" style="font-size:.78rem">이 기기에만 저장</span></div>' +
-        '<textarea class="modal-memo" id="modal-memo" placeholder="이 소재를 어디에 쓸지, 어떤 변주를 할지 적어 두세요.">' + esc(sc ? sc.memo : '') + '</textarea>' +
+        '<div class="block-head"><h3>' + esc(t('modal.memoTitle')) + '</h3><span class="dim" style="font-size:.78rem">' + esc(t('modal.memoNote')) + '</span></div>' +
+        '<textarea class="modal-memo" id="modal-memo" placeholder="' + esc(t('modal.memoPh')) + '">' + esc(sc ? sc.memo : '') + '</textarea>' +
         '<div class="modal-actions" style="margin-top:10px">' +
-          '<select id="modal-folder" aria-label="작품 폴더"' + (state.folders.length ? '' : ' disabled') + '>' +
-            '<option value="">미분류</option>' + folders +
+          '<select id="modal-folder" aria-label="' + esc(t('modal.folderAria')) + '"' + (state.folders.length ? '' : ' disabled') + '>' +
+            '<option value="">' + esc(t('folder.uncategorized')) + '</option>' + folders +
           '</select>' +
-          '<button class="primary-btn" id="modal-save" type="button">스크랩 저장</button>' +
-          '<button class="ghost-btn" id="modal-unsave" type="button"' + (sc ? '' : ' hidden') + '>스크랩 해제</button>' +
-          '<a class="ghost-btn" href="' + esc(it.source.url) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none">원문 열기</a>' +
+          '<button class="primary-btn" id="modal-save" type="button">' + esc(t('modal.save')) + '</button>' +
+          '<button class="ghost-btn" id="modal-unsave" type="button"' + (sc ? '' : ' hidden') + '>' + esc(t('modal.unsave')) + '</button>' +
+          '<a class="ghost-btn" href="' + esc(it.source.url) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:none">' + esc(t('modal.openSource')) + '</a>' +
         '</div>' +
       '</div>';
 
@@ -344,7 +378,7 @@
       state.scraps[id] = rec;
       saveScraps();
       refreshAll();
-      toast('저장했습니다 · ' + it.name);
+      toast(t('toast.saved', { name: dispName(it) }));
       closeModal();
     });
     var un = $('#modal-unsave');
@@ -353,7 +387,7 @@
       saveScraps();
       refreshAll();
       closeModal();
-      toast('스크랩을 해제했습니다');
+      toast(t('toast.unsaved'));
     });
   }
 
@@ -386,6 +420,15 @@
   function compose(being, object, taboo) {
     var tmpl = Math.floor(Math.random() * 3);
     var place = object.place || being.place || '이 땅';
+    if (state.lang === 'en') {
+      return window.I18N.seedEn(tmpl, {
+        being: dispName(being),
+        object: dispName(object),
+        place: place === '이 땅' ? 'this land' : place,
+        taboo: taboo.text,
+        cost: tmpl === 1 ? object.creative.cost : being.creative.cost
+      });
+    }
     if (tmpl === 0) {
       return being.name + josa(being.name, '이/가') + ' ' + object.name + josa(object.name, '을/를') + ' 매개로 ' + place + '에 현현한다.\n' +
         '금기 — ' + taboo.text + '\n대가 — ' + being.creative.cost;
@@ -415,10 +458,10 @@
       }
       if (k === 'taboo') {
         nameEl.textContent = val.text;
-        metaEl.textContent = '출처 소재 · ' + val.item.name + ' (' + val.item.category + ')';
+        metaEl.textContent = t('roulette.tabooMeta') + ' ' + dispName(val.item) + ' (' + g('category', val.item.category) + ')';
       } else {
-        nameEl.textContent = val.name;
-        metaEl.textContent = [val.category, val.region, val.era].filter(Boolean).join(' · ');
+        nameEl.textContent = dispName(val);
+        metaEl.textContent = [g('category', val.category), g('region', val.region), val.era].filter(Boolean).join(' · ');
       }
     });
     $all('.lock-btn').forEach(function (b) {
@@ -429,7 +472,7 @@
       b.closest('.slot').classList.toggle('is-locked', on);
     });
     var seedEl = $('#seed-text');
-    seedEl.textContent = state.seed || '아직 조합하지 않았습니다. ‘조합하기’를 눌러 주세요.';
+    seedEl.textContent = state.seed || t('roulette.seedPlaceholder');
   }
 
   function roll() {
@@ -451,14 +494,14 @@
     $('#roll-history').innerHTML = state.history.map(function (s) {
       var first = s.split('\n')[0];
       return '<li>' + esc(first) + '</li>';
-    }).join('') || '<li class="dim">기록 없음</li>';
+    }).join('') || '<li class="dim">' + esc(t('roulette.historyEmpty')) + '</li>';
   }
 
   function copySeed() {
-    if (!state.seed) { toast('먼저 조합해 주세요'); return; }
+    if (!state.seed) { toast(t('toast.rollFirst')); return; }
     var text = state.seed;
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () { toast('시드 문장을 복사했습니다'); },
+      navigator.clipboard.writeText(text).then(function () { toast(t('toast.copyOk')); },
         function () { fallbackCopy(text); });
     } else {
       fallbackCopy(text);
@@ -472,13 +515,13 @@
     ta.style.opacity = '0';
     document.body.appendChild(ta);
     ta.select();
-    try { document.execCommand('copy'); toast('시드 문장을 복사했습니다'); }
-    catch (e) { toast('복사에 실패했습니다'); }
+    try { document.execCommand('copy'); toast(t('toast.copyOk')); }
+    catch (e) { toast(t('toast.copyFail')); }
     document.body.removeChild(ta);
   }
 
   function saveCombo() {
-    if (!state.seed) { toast('먼저 조합해 주세요'); return; }
+    if (!state.seed) { toast(t('toast.rollFirst')); return; }
     state.combos.unshift({
       id: 'combo_' + Date.now(),
       created_at: today(),
@@ -492,7 +535,7 @@
     state.combos = state.combos.slice(0, 100);
     saveCombos();
     refreshAll();
-    toast('스크랩북에 조합을 저장했습니다');
+    toast(t('toast.comboSaved'));
   }
 
   /* ---------------- scrapbook ---------------- */
@@ -503,22 +546,22 @@
       if (!it) return '';
       var sc = state.scraps[id];
       if (state.folder && sc.folderId !== state.folder) return '';
-      var opts = '<option value="">미분류</option>' + state.folders.map(function (f) {
+      var opts = '<option value="">' + esc(t('folder.uncategorized')) + '</option>' + state.folders.map(function (f) {
         return '<option value="' + esc(f.id) + '"' + (sc.folderId === f.id ? ' selected' : '') + '>' + esc(f.name) + '</option>';
       }).join('');
       return '' +
         '<div class="scrap-item" data-id="' + esc(id) + '">' +
           '<div class="scrap-main">' +
-            '<div class="scrap-title"><h3>' + esc(it.name) + '</h3><span class="badge cat">' + esc(it.category) + '</span>' +
-              (it.region ? '<span class="badge">' + esc(it.region) + '</span>' : '') + '</div>' +
-            '<p class="scrap-meta"><span>' + esc(folderName(sc.folderId)) + '</span><span>저장 ' + esc((sc.savedAt || '').slice(0, 10)) + '</span>' +
-              '<a href="' + esc(it.source.url) + '" target="_blank" rel="noopener noreferrer">원문</a></p>' +
-            '<textarea class="scrap-memo" data-memo="' + esc(id) + '" placeholder="변주 메모">' + esc(sc.memo || '') + '</textarea>' +
+            '<div class="scrap-title"><h3>' + esc(dispName(it)) + '</h3><span class="badge cat">' + esc(g('category', it.category)) + '</span>' +
+              (it.region ? '<span class="badge">' + esc(g('region', it.region)) + '</span>' : '') + '</div>' +
+            '<p class="scrap-meta"><span>' + esc(dispFolderName(sc.folderId)) + '</span><span>' + esc(t('scrap.saved', { date: (sc.savedAt || '').slice(0, 10) })) + '</span>' +
+              '<a href="' + esc(it.source.url) + '" target="_blank" rel="noopener noreferrer">' + esc(t('scrap.sourceLink')) + '</a></p>' +
+            '<textarea class="scrap-memo" data-memo="' + esc(id) + '" placeholder="' + esc(t('scrap.memoPh')) + '">' + esc(sc.memo || '') + '</textarea>' +
           '</div>' +
           '<div class="scrap-side">' +
-            '<select data-folder="' + esc(id) + '" aria-label="폴더 지정">' + opts + '</select>' +
-            '<button class="mini-btn" data-open="' + esc(id) + '" type="button">상세</button>' +
-            '<button class="link-btn" data-unscrap="' + esc(id) + '" type="button">스크랩 해제</button>' +
+            '<select data-folder="' + esc(id) + '" aria-label="' + esc(t('scrap.folderAssignAria')) + '">' + opts + '</select>' +
+            '<button class="mini-btn" data-open="' + esc(id) + '" type="button">' + esc(t('scrap.details')) + '</button>' +
+            '<button class="link-btn" data-unscrap="' + esc(id) + '" type="button">' + esc(t('scrap.unsave')) + '</button>' +
           '</div>' +
         '</div>';
     }).filter(Boolean).join('');
@@ -527,18 +570,18 @@
       return '' +
         '<div class="scrap-item" data-combo="' + esc(c.id) + '">' +
           '<div class="scrap-main">' +
-            '<div class="scrap-title"><h3>룰렛 조합</h3><span class="badge">' + esc((c.created_at || '').slice(0, 10)) + '</span></div>' +
-            '<p class="scrap-meta"><span>' + esc(c.being.name) + ' × ' + esc(c.object.name) + '</span></p>' +
+            '<div class="scrap-title"><h3>' + esc(t('scrap.comboTitle')) + '</h3><span class="badge">' + esc((c.created_at || '').slice(0, 10)) + '</span></div>' +
+            '<p class="scrap-meta"><span>' + esc(dispName(c.being)) + ' × ' + esc(dispName(c.object)) + '</span></p>' +
             '<p style="font-size:.88rem;white-space:pre-line;margin-bottom:8px">' + esc(c.sentence) + '</p>' +
-            '<textarea class="scrap-memo" data-combo-memo="' + esc(c.id) + '" placeholder="이 조합으로 어떤 장면을 쓸지">' + esc(c.memo || '') + '</textarea>' +
+            '<textarea class="scrap-memo" data-combo-memo="' + esc(c.id) + '" placeholder="' + esc(t('scrap.comboMemoPh')) + '">' + esc(c.memo || '') + '</textarea>' +
           '</div>' +
           '<div class="scrap-side">' +
-            '<button class="link-btn" data-combo-del="' + esc(c.id) + '" type="button">삭제</button>' +
+            '<button class="link-btn" data-combo-del="' + esc(c.id) + '" type="button">' + esc(t('scrap.delete')) + '</button>' +
           '</div>' +
         '</div>';
     }).join('');
 
-    $('#scrap-list').innerHTML = (comboHTML ? '<h3 style="font-size:.9rem;color:var(--muted);margin:4px 0 0">룰렛 조합 메모</h3>' + comboHTML : '') + rows;
+    $('#scrap-list').innerHTML = (comboHTML ? '<h3 style="font-size:.9rem;color:var(--muted);margin:4px 0 0">' + esc(t('scrap.comboHeading')) + '</h3>' + comboHTML : '') + rows;
     $('#empty-scrap').hidden = !!(rows || comboHTML);
     $('#count-scrap').textContent = scrapCount();
     $('#io-scrap-count').textContent = scrapCount();
@@ -594,11 +637,11 @@
 
   function doExportScrap() {
     var ids = Object.keys(state.scraps);
-    if (!ids.length) { toast('스크랩한 소재가 없습니다'); return; }
+    if (!ids.length) { toast(t('toast.noScraps')); return; }
     var payload = exportPayload(ids);
     download('k-folk-culture-export-v1.json', payload);
     $('#io-message').className = 'io-message ok';
-    $('#io-message').textContent = '스크랩 ' + payload.items.length + '건을 내보냈습니다.';
+    $('#io-message').textContent = t('io.exportScrapOk', { n: payload.items.length });
   }
 
   function doExportAll() {
@@ -617,7 +660,7 @@
     };
     download('k-folk-culture-db-v1.json', payload);
     $('#io-message').className = 'io-message ok';
-    $('#io-message').textContent = 'DB ' + state.items.length + '건을 내보냈습니다.';
+    $('#io-message').textContent = t('io.exportDbOk', { n: state.items.length });
   }
 
   function importFile(file) {
@@ -628,12 +671,12 @@
       try { data = JSON.parse(String(reader.result)); }
       catch (e) {
         msg.className = 'io-message err';
-        msg.textContent = 'JSON을 읽을 수 없습니다.';
+        msg.textContent = t('io.jsonParseFail');
         return;
       }
       if (!data || (data.schema !== 'k-folk-culture-export-v1' && data.schema !== 'k-folk-culture-db-v1')) {
         msg.className = 'io-message err';
-        msg.textContent = '지원하지 않는 스키마입니다: ' + (data && data.schema ? data.schema : '없음');
+        msg.textContent = t('io.unsupportedSchema', { schema: (data && data.schema) ? data.schema : t('io.none') });
         return;
       }
       var addedScraps = 0, addedFolders = 0, addedCombos = 0;
@@ -677,11 +720,11 @@
       buildFilters();
       refreshAll();
       msg.className = 'io-message ok';
-      msg.textContent = '가져오기 완료 · 스크랩 ' + addedScraps + '건, 폴더 ' + addedFolders + '개, 조합 ' + addedCombos + '건 추가';
+      msg.textContent = t('io.importDone', { scraps: addedScraps, folders: addedFolders, combos: addedCombos });
     };
     reader.onerror = function () {
       msg.className = 'io-message err';
-      msg.textContent = '파일을 읽지 못했습니다.';
+      msg.textContent = t('io.fileReadFail');
     };
     reader.readAsText(file, 'utf-8');
   }
@@ -712,8 +755,12 @@
       applyTheme(state.theme === 'dark' ? 'light' : 'dark');
     });
 
+    $('#btn-lang').addEventListener('click', function () {
+      applyLang(state.lang === 'ko' ? 'en' : 'ko');
+    });
+
     $('#btn-install').addEventListener('click', function () {
-      toast('브라우저 메뉴에서 “앱 설치” 또는 “홈 화면에 추가”를 선택하세요.');
+      toast(t('toast.installHint'));
     });
 
     var searchTimer = null;
@@ -775,13 +822,13 @@
 
     $('#btn-add-folder').addEventListener('click', function () {
       var name = $('#new-folder').value.trim();
-      if (!name) { toast('폴더 이름을 입력해 주세요'); return; }
-      if (state.folders.some(function (f) { return f.name === name; })) { toast('같은 이름의 폴더가 있습니다'); return; }
+      if (!name) { toast(t('toast.folderEmpty')); return; }
+      if (state.folders.some(function (f) { return f.name === name; })) { toast(t('toast.folderDup')); return; }
       state.folders.push({ id: 'f_' + Date.now(), name: name.slice(0, 24), created_at: today() });
       $('#new-folder').value = '';
       saveFolders();
       buildFilters(); renderScrap();
-      toast('폴더를 추가했습니다 · ' + name);
+      toast(t('toast.folderAdded', { name: name }));
     });
 
     $('#filter-folder').addEventListener('change', function (e) { state.folder = e.target.value; renderScrap(); });
@@ -810,7 +857,7 @@
         state.scraps[fid].folderId = e.target.value;
         saveScraps();
         renderScrap();
-        toast('폴더를 옮겼습니다 · ' + folderName(e.target.value));
+        toast(t('toast.folderMoved', { name: dispFolderName(e.target.value) }));
       }
     });
     $('#scrap-list').addEventListener('click', function (e) {
@@ -823,7 +870,7 @@
         var cid = del.getAttribute('data-combo-del');
         state.combos = state.combos.filter(function (x) { return x.id !== cid; });
         saveCombos(); renderScrap();
-        toast('조합을 삭제했습니다');
+        toast(t('toast.comboDeleted'));
       }
     });
 
@@ -856,6 +903,7 @@
   function boot() {
     loadStored();
     applyTheme(state.theme);
+    applyLang(state.lang, false);
     loadData().then(function () {
       buildFilters();
       wire();
@@ -868,7 +916,7 @@
       registerSW();
     }).catch(function (err) {
       debug.errors.push('data: ' + err.message);
-      $('#item-grid').innerHTML = '<p class="empty">데이터를 불러오지 못했습니다. <code>data/*.json</code> 경로를 확인하세요.<br />' + esc(err.message) + '</p>';
+      $('#item-grid').innerHTML = '<p class="empty">' + t('error.dataLoad') + '<br />' + esc(err.message) + '</p>';
     });
   }
 

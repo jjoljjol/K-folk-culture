@@ -24,6 +24,7 @@ def main() -> int:
     html = read("index.html")
     css = read("assets/css/app.css")
     app_js = read("assets/js/app.js")
+    i18n_js = read("assets/js/i18n.js")
     bundle = read("assets/js/data-bundle.js")
 
     html = html.replace(
@@ -35,8 +36,8 @@ def main() -> int:
         "",
     )
     html = html.replace(
-        '<script src="assets/js/data-bundle.js"></script>\n<script src="assets/js/app.js"></script>',
-        "<script>\n" + bundle + "\n</script>\n<script>\n" + app_js + "\n</script>",
+        '<script src="assets/js/data-bundle.js"></script>\n<script src="assets/js/i18n.js"></script>\n<script src="assets/js/app.js"></script>',
+        "<script>\n" + bundle + "\n</script>\n<script>\n" + i18n_js + "\n</script>\n<script>\n" + app_js + "\n</script>",
     )
     # 단일 파일에서는 서비스워커 등록을 끈다
     html = html.replace("      registerSW();\n", "      /* single-file build: service worker 미등록 */\n")
