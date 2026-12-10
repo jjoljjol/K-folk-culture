@@ -55,6 +55,7 @@
 
 <nav class="tabs" aria-label="주요 화면" data-i18n-aria="nav.aria">
   <button class="tab is-active" data-view="db" type="button"><span data-i18n="tab.db">소재 DB</span> <span class="tab-count" id="count-db">0</span></button>
+  <button class="tab" data-view="live" type="button"><span data-i18n="tab.live">소장품 검색</span></button>
   <button class="tab" data-view="roulette" type="button"><span data-i18n="tab.roulette">설정 룰렛</span></button>
   <button class="tab" data-view="scrap" type="button"><span data-i18n="tab.scrap">스크랩북</span> <span class="tab-count" id="count-scrap">0</span></button>
   <button class="tab" data-view="io" type="button"><span data-i18n="tab.io">내보내기·가져오기</span></button>
@@ -99,6 +100,33 @@
 
     <div id="item-grid" class="item-grid" aria-live="polite"></div>
     <p id="empty-db" class="empty" hidden data-i18n="db.empty">조건에 맞는 소재가 없습니다. 필터를 초기화해 보세요.</p>
+  </section>
+
+  <!-- ============ 소장품 실시간 검색 ============ -->
+  <section id="view-live" class="view" aria-labelledby="h-live">
+    <h2 id="h-live" class="view-title" data-i18n="live.title">소장품 실시간 검색</h2>
+    <p class="view-desc" data-i18n-html="live.desc">국립중앙박물관 e뮤지엄이 공개한 <strong>약 297만 건</strong>의 소장품을 그때그때 불러와 검색합니다. 위 소재 DB 44건과는 별개이며, 마음에 드는 유물은 스크랩해 이 기기에 저장할 수 있습니다.</p>
+
+    <div class="filter-panel">
+      <div class="search-row">
+        <label class="search-field">
+          <span class="sr-only" data-i18n="live.searchLabel">소장품 검색</span>
+          <input id="live-search" type="search" placeholder="유물 이름으로 검색 (예: 동검, 향로, 부적)" data-i18n-ph="live.searchPh" autocomplete="off" maxlength="40" />
+        </label>
+        <select id="live-scope" aria-label="검색 범위" data-i18n-aria="live.scopeAria">
+          <option value="name" data-i18n="live.scopeName">명칭(한글)</option>
+          <option value="cn" data-i18n="live.scopeCn">한자명</option>
+          <option value="index" data-i18n="live.scopeIndex">색인어</option>
+        </select>
+        <button id="live-go" class="primary-btn" type="button" data-i18n="live.search">검색</button>
+      </div>
+      <p class="result-line"><span id="live-count">0</span><span data-i18n="live.resultSuffix">건</span> <span id="live-status" class="dim"></span></p>
+    </div>
+
+    <div id="live-grid" class="item-grid" aria-live="polite"></div>
+    <p id="live-empty" class="empty" data-i18n="live.empty">검색어를 입력하고 검색을 누르세요. 예: 동검, 향로, 청동</p>
+    <div class="live-actions"><button id="live-more" class="ghost-btn" type="button" hidden data-i18n="live.more">더 보기</button></div>
+    <p class="dim live-note" data-i18n-html="live.note">출처: 국립중앙박물관 e뮤지엄 소장품 정보 OpenAPI(공공데이터포털, 공공저작물 자유이용). 응답은 캐시되어 하루 호출 한도 안에서 동작합니다.</p>
   </section>
 
   <!-- ============ 룰렛 ============ -->
