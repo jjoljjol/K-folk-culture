@@ -614,6 +614,35 @@ select {
   .slot { min-height: 0; }
 }
 
+/* ---------- live museum search ---------- */
+.live-card { gap: 9px; }
+.live-thumb {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0b0906;
+  aspect-ratio: 4 / 3;
+  cursor: pointer;
+}
+.live-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.live-thumb:hover { border-color: var(--gold); }
+.live-images { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.live-images a {
+  display: block;
+  width: 96px;
+  height: 96px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+}
+.live-images img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.live-actions { display: flex; justify-content: center; margin-top: 16px; }
+.live-note { margin-top: 18px; font-size: 0.78rem; line-height: 1.65; }
+#live-scope { min-width: 120px; }
+
 @media (max-width: 640px) {
   body { font-size: 15px; }
   .site-header { padding: 20px 16px 10px; }

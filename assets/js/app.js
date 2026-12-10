@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.0.0';
+  var APP_VERSION = '1.1.0';
   var LS = {
     theme: 'kfc.theme',
     lang: 'kfc.lang',
@@ -14,6 +14,30 @@
   var CATEGORY_ORDER = ['신앙', '의례', '요괴·전승', '유물·매개체', '금기·세시'];
   var MOODS = ['어두움', '신성', '기괴', '주술', '생멸'];
   var REGION_ORDER = ['전국', '서울', '경기', '강원', '충청', '전라', '경상', '제주'];
+
+  /* 실시간 소장품 검색 — Supabase Edge Function 프록시(supabase/functions/kfolk-search).
+     data.go.kr 인증키는 이 함수의 시크릿에만 있고 브라우저로 내려오지 않는다.
+     테스트/대체 배포용으로 ?live=<url> 또는 localStorage(kfc.live.endpoint)로 바꿀 수 있다. */
+  var LIVE = {
+    endpoint: 'https://gikurqhcebsmsfzponlp.supabase.co/functions/v1/kfolk-search',
+    q: '',
+    scope: 'name',
+    page: 0,
+    pages: 0,
+    total: 0,
+    rows: 20,
+    items: [],
+    loading: false
+  };
+  (function () {
+    var m = /[?&]live=([^&]+)/.exec(location.search);
+    if (m) {
+      try { LIVE.endpoint = decodeURIComponent(m[1]); } catch (e) { /* noop */ }
+    } else {
+      var saved = store('kfc.live.endpoint');
+      if (saved) LIVE.endpoint = saved;
+    }
+  })();
 
   var debug = { errors: [], ready: false, version: APP_VERSION };
   window.__kfolkDebug = debug;
@@ -184,14 +208,31 @@
   function scrapOf(id) { return state.scraps[id] || null; }
   function scrapCount() { return Object.keys(state.scraps).length; }
 
+  /* id로 소재를 찾는다. 실시간 소장품처럼 데이터 파일에 없는 항목은
+     스크랩에 함께 저장한 snapshot으로 복원한다. */
+  function itemOf(id) {
+    if (state.byId[id]) return state.byId[id];
+    var sc = state.scraps[id];
+    return (sc && sc.snapshot) ? sc.snapshot : null;
+  }
+
+  function snapshotItem(it) {
+    var copy = JSON.parse(JSON.stringify(it));
+    delete copy.search;
+    return copy;
+  }
+
   function toggleScrap(id) {
-    var item = state.byId[id];
+    var item = itemOf(id);
     if (!item) return;
     if (state.scraps[id]) {
       delete state.scraps[id];
       toast(t('toast.scrapRemoved', { name: dispName(item) }));
     } else {
-      state.scraps[id] = { id: id, folderId: '', memo: '', savedAt: today() };
+      state.scraps[id] = {
+        id: id, folderId: '', memo: '', savedAt: today(),
+        snapshot: item.live ? snapshotItem(item) : null
+      };
       toast(t('toast.scrapAdded', { name: dispName(item) }));
     }
     saveScraps();
@@ -322,7 +363,7 @@
 
   /* ---------------- modal ---------------- */
   function openModal(id) {
-    var it = state.byId[id];
+    var it = itemOf(id);
     if (!it) return;
     var sc = scrapOf(id);
     var folders = state.folders.map(function (f) {
@@ -334,6 +375,9 @@
     $('#modal-body').innerHTML = '' +
       '<div class="block block-fact">' +
         '<div class="block-head"><h3>' + esc(t('modal.factTitle')) + '</h3><span class="legend-fact">' + esc(t('modal.factBadge')) + '</span></div>' +
+        (it.live && it.images && it.images.length ? '<div class="live-images">' + it.images.slice(0, 4).map(function (src) {
+          return '<a href="' + esc(src) + '" target="_blank" rel="noopener noreferrer"><img src="' + esc(src) + '" alt="' + esc(t('live.imageAlt', { name: dispName(it) })) + '" loading="lazy" /></a>';
+        }).join('') + '</div>' : '') +
         '<p style="font-size:.95rem">' + esc(it.summary) + '</p>' +
         (it.facts.length ? '<ul class="fact-list">' + it.facts.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>' : '') +
         '<p class="src-line">' + esc(t('modal.source')) + ' ' + esc(it.source.label) + ' / ' + esc(it.source.entry) + '<br />' +
@@ -375,6 +419,7 @@
       rec.memo = memo;
       rec.folderId = fid;
       rec.updatedAt = today();
+      if (it.live) rec.snapshot = snapshotItem(it);
       state.scraps[id] = rec;
       saveScraps();
       refreshAll();
@@ -542,7 +587,7 @@
   function renderScrap() {
     var ids = Object.keys(state.scraps);
     var rows = ids.map(function (id) {
-      var it = state.byId[id];
+      var it = itemOf(id);
       if (!it) return '';
       var sc = state.scraps[id];
       if (state.folder && sc.folderId !== state.folder) return '';
@@ -589,6 +634,163 @@
     $('#io-item-count').textContent = state.items.length;
   }
 
+  /* ---------------- live museum search (Supabase Edge Function) ---------------- */
+  function liveStatus(msg) {
+    var el = $('#live-status');
+    if (el) el.textContent = msg || '';
+  }
+
+  /* API 응답(평평한 key/value)을 앱 소재 스키마로 변환한다.
+     사실(facts)은 상세 조회에서 채우고, 창작 변주는 비워 둔다(직접 채울 자리). */
+  function liveItem(row) {
+    var museum = [row.museum, row.branch].filter(Boolean).join(' · ');
+    return {
+      id: 'emu-' + row.id,
+      relicId: row.id,
+      doc_type: 'artifact',
+      name: row.name || t('live.untitled'),
+      hanja: row.hanja || '—',
+      aliases: [],
+      category: '유물·매개체',
+      sub: museum || t('live.museumFallback'),
+      region: '전국',
+      place: '',
+      era: '',
+      slots: ['object'],
+      moods: ['신성'],
+      summary: [museum, row.indexWord].filter(Boolean).join(' · '),
+      facts: [],
+      source: {
+        label: t('live.sourceLabel'),
+        org: '국립중앙박물관',
+        entry: row.name || '',
+        url: row.url || '',
+        verified: today().slice(0, 10)
+      },
+      creative: { hooks: [t('live.hookPlaceholder')], taboo: '', cost: '', keywords: [] },
+      tags: ['실시간'],
+      imported: true,
+      live: true,
+      thumb: row.thumb || '',
+      images: row.image ? [row.image] : []
+    };
+  }
+
+  function liveCardHTML(it) {
+    var saved = !!state.scraps[it.id];
+    return '' +
+      '<article class="card live-card' + (saved ? ' is-scrapped' : '') + '" data-id="' + esc(it.id) + '">' +
+        (it.thumb ? '<button class="live-thumb" data-live-open="' + esc(it.id) + '" type="button" aria-label="' + esc(it.name) + '"><img src="' + esc(it.thumb) + '" alt="" loading="lazy" /></button>' : '') +
+        '<div class="card-top"><div class="card-badges">' +
+          '<span class="badge cat">' + esc(g('category', it.category)) + '</span>' +
+          (it.sub ? '<span class="badge">' + esc(it.sub) + '</span>' : '') +
+        '</div></div>' +
+        '<h3 class="card-name">' + esc(dispName(it)) + (it.hanja && it.hanja !== '—' ? '<small>' + esc(it.hanja) + '</small>' : '') + '</h3>' +
+        '<p class="card-summary">' + esc(it.summary) + '</p>' +
+        '<div class="card-foot">' +
+          '<div class="card-actions">' +
+            '<button class="mini-btn" data-live-open="' + esc(it.id) + '" type="button">' + esc(t('card.details')) + '</button>' +
+            '<button class="mini-btn' + (saved ? ' on' : '') + '" data-live-scrap="' + esc(it.id) + '" type="button" aria-pressed="' + saved + '">' + esc(saved ? t('card.scrapped') : t('card.scrap')) + '</button>' +
+          '</div>' +
+          (it.relicId ? '<span class="dim" style="font-size:.72rem">' + esc(it.relicId) + '</span>' : '') +
+        '</div>' +
+      '</article>';
+  }
+
+  function renderLive() {
+    $('#live-grid').innerHTML = LIVE.items.map(liveCardHTML).join('');
+    $('#live-count').textContent = LIVE.total ? String(LIVE.total) : String(LIVE.items.length);
+    $('#live-empty').hidden = LIVE.items.length !== 0;
+    var maxPage = Math.min(LIVE.pages || 1, 100);
+    $('#live-more').hidden = !LIVE.items.length || LIVE.page >= maxPage;
+    liveStatus(LIVE.total ? t('live.pageInfo', { page: LIVE.page, pages: maxPage }) : '');
+  }
+
+  function liveSearch(reset) {
+    if (!LIVE.endpoint) { liveStatus(t('live.noEndpoint')); return; }
+    var q = normalizeQuery($('#live-search').value).trim();
+    LIVE.scope = $('#live-scope').value;
+    if (reset) {
+      LIVE.q = q;
+      LIVE.page = 0;
+      LIVE.items = [];
+      LIVE.total = 0;
+      LIVE.pages = 0;
+      $('#live-grid').innerHTML = '';
+    }
+    if (!LIVE.q) {
+      LIVE.items = [];
+      renderLive();
+      liveStatus('');
+      return;
+    }
+    if (LIVE.loading) return;
+    LIVE.loading = true;
+    $('#live-go').disabled = true;
+    liveStatus(t('live.loading'));
+    var page = LIVE.page + 1;
+    var url = LIVE.endpoint +
+      '?q=' + encodeURIComponent(LIVE.q) +
+      '&scope=' + encodeURIComponent(LIVE.scope) +
+      '&page=' + page + '&rows=' + LIVE.rows;
+    fetch(url, { cache: 'no-store' })
+      .then(function (res) { return res.json().then(function (body) { return { ok: res.ok, body: body }; }); })
+      .then(function (r) {
+        if (!r.body || r.body.ok !== true) {
+          throw new Error((r.body && r.body.message) || ('HTTP ' + (r.ok ? '200' : 'error')));
+        }
+        LIVE.page = page;
+        LIVE.total = r.body.total || 0;
+        LIVE.pages = Math.max(1, Math.ceil(LIVE.total / LIVE.rows));
+        var rows = (r.body.items || []).map(function (row) {
+          var it = liveItem(row);
+          state.byId[it.id] = it;
+          return it;
+        });
+        LIVE.items = (page === 1 ? [] : LIVE.items).concat(rows);
+        renderLive();
+      })
+      .catch(function (err) {
+        debug.errors.push('live: ' + err.message);
+        liveStatus(t('live.fail', { msg: String(err.message).slice(0, 120) }));
+      })
+      .then(function () {
+        LIVE.loading = false;
+        $('#live-go').disabled = false;
+      });
+  }
+
+  /* 상세는 /detail 로 한 번 더 받아 재질·용도·시대·크기와 이미지 목록을 채운다. */
+  function openLive(id) {
+    var it = itemOf(id);
+    if (!it) return;
+    if (it.live && it.relicId && !it.detailLoaded) {
+      liveStatus(t('live.loadingDetail'));
+      fetch(LIVE.endpoint + '?mode=detail&id=' + encodeURIComponent(it.relicId), { cache: 'no-store' })
+        .then(function (res) { return res.json(); })
+        .then(function (body) {
+          if (body && body.ok === true && body.item) {
+            var d = body.item;
+            it.facts = [
+              d.material ? t('live.fieldMaterial') + ' · ' + d.material : '',
+              d.purpose ? t('live.fieldPurpose') + ' · ' + d.purpose : '',
+              d.nationality ? t('live.fieldNationality') + ' · ' + d.nationality : '',
+              d.period ? t('live.fieldPeriod') + ' · ' + d.period : '',
+              (d.size || d.sizeRange) ? t('live.fieldSize') + ' · ' + (d.size || d.sizeRange) : ''
+            ].filter(Boolean);
+            if (d.images && d.images.length) it.images = d.images;
+            it.era = d.period || '';
+            it.detailLoaded = true;
+            if (state.scraps[id]) { state.scraps[id].snapshot = snapshotItem(it); saveScraps(); }
+          }
+        })
+        .catch(function (err) { debug.errors.push('live-detail: ' + err.message); })
+        .then(function () { liveStatus(''); openModal(id); });
+      return;
+    }
+    openModal(id);
+  }
+
   /* ---------------- export / import ---------------- */
   function download(filename, data) {
     var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -606,7 +808,7 @@
     var folders = state.folders.slice();
     var scraps = ids.map(function (id) {
       var sc = state.scraps[id];
-      var it = state.byId[id];
+      var it = itemOf(id);
       var snapshot = it ? JSON.parse(JSON.stringify(it)) : null;
       if (snapshot) delete snapshot.search;
       return {
@@ -734,6 +936,7 @@
     $all('.tab').forEach(function (t) { t.classList.toggle('is-active', t.getAttribute('data-view') === view); });
     $all('.view').forEach(function (v) { v.classList.toggle('is-active', v.id === 'view-' + view); });
     if (view === 'scrap') renderScrap();
+    if (view === 'live' && !LIVE.items.length) $('#live-search').focus();
     if (view === 'roulette' && !state.seed) renderSlots();
     var active = $('.tab.is-active');
     if (active) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -744,6 +947,7 @@
     buildFilters();
     renderScrap();
     renderSlots();
+    if (LIVE.items.length) renderLive();
   }
 
   function wire() {
@@ -876,6 +1080,24 @@
 
     $('#btn-export-scrap').addEventListener('click', doExportScrap);
     $('#btn-export-all').addEventListener('click', doExportAll);
+
+    /* 실시간 소장품 검색 */
+    $('#live-go').addEventListener('click', function () { liveSearch(true); });
+    $('#live-search').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); liveSearch(true); }
+    });
+    $('#live-scope').addEventListener('change', function () {
+      if (LIVE.q) liveSearch(true);
+    });
+    $('#live-more').addEventListener('click', function () { liveSearch(false); });
+    $('#live-grid').addEventListener('click', function (e) {
+      var open = e.target.closest('[data-live-open]');
+      if (open) { openLive(open.getAttribute('data-live-open')); return; }
+      var scrap = e.target.closest('[data-live-scrap]');
+      if (scrap) { toggleScrap(scrap.getAttribute('data-live-scrap')); return; }
+      var card = e.target.closest('.live-card');
+      if (card && !e.target.closest('button')) openLive(card.getAttribute('data-id'));
+    });
     $('#import-file').addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0];
       if (f) importFile(f);
