@@ -5,9 +5,10 @@
 그 위에 **집필용 창작 변주(훅·금기·대가)** 를 *명확히 분리*해 붙였습니다.
 서버가 없는 정적 앱이며, 스크랩·폴더·메모는 **이 브라우저의 localStorage에만** 저장됩니다.
 
-- 앱 버전: **1.0.0** (2026-12-09)
+- 앱 버전: **1.1.0** (2026-12-11)
 - 라이브: **https://jjoljjol.github.io/K-folk-culture/** (GitHub Pages)
 - 내장 데이터: **44건** (민속·전승 31건 + 유물·의례기 13건)
+- 실시간 검색: 국립중앙박물관 e뮤지엄 소장품 **약 297만 건** (Supabase Edge Function 프록시)
 - 오프라인/PWA 지원, 다크·라이트 테마, 한국어 UI
 
 ---
@@ -17,6 +18,7 @@
 | 화면 | 내용 |
 | --- | --- |
 | **소재 DB** | 분야(신앙/의례/요괴·전승/유물·매개체/금기·세시) · 지역 · 분위기(어두움·신성·기괴·주술·생멸) · 자료 종류 필터 + 검색(이름·이칭·키워드·지역·사실문) |
+| **소장품 검색** | 국립중앙박물관 e뮤지엄 OpenAPI(**약 297만 건**)를 실시간 검색. 명칭(한글)/한자명/색인어 검색, 썸네일·페이지 더 보기, 상세(재질·용도·국적·시대·크기·이미지), 스크랩 저장 |
 | **설정 룰렛** | `[존재·신격] × [매개 유물] × [금기·대가]` 3슬롯 랜덤 조합. 슬롯별 🔒 고정, 창작 시드 문장 생성·복사·스크랩 |
 | **스크랩북** | 항목별 ☆ 북마크, 작품별 폴더 태깅, 나만의 변주 메모, 룰렛 조합 메모 |
 | **내보내기/가져오기** | `k-folk-culture-export-v1` 표준 JSON. 소설 집필 앱에서 그대로 불러올 수 있는 스키마(원본 소재 스냅샷 포함) |
@@ -146,6 +148,39 @@ python3 scripts/sync_folk_db.py --source folkency --keyword "굿" --limit 5 --dr
 > 활용신청 승인 후 기술문서의 요청 주소를 `--base`로 지정해야 합니다.
 > 브리프에 적힌 `15000432`는 2026-12-09 기준 data.go.kr에서 페이지가 열리지 않아(포털 index로 리다이렉트) 목록에서 제외했습니다.
 
+### 확인된 e뮤지엄 API 스펙 (2026-12-11 실응답 기준)
+
+| 항목 | 값 |
+| --- | --- |
+| Base | `https://apis.data.go.kr/1371027/openapi` (국립중앙박물관 e뮤지엄, 15159017) |
+| 오퍼레이션 | `/list`(목록) · `/detail`(상세, `id` 필수) · `/code`(코드 목록) |
+| 포맷 | XML. 행 하나 = `<data>` 블록, 필드는 `<item key="필드명" value="값"/>` |
+| 전체 규모 | `totalCount` **2,968,554건** |
+| 검색 파라미터 | `nameKr`(한글 명칭, 부분일치) · `nameCn`(한자명) · `indexWord`(색인어) |
+| 페이징 | `numOfRows`(최대 9,999까지 응답) · `pageNo` |
+
+⚠️ `keyword` 파라미터는 **무시**되어 조건 없이 전체 297만 건이 옵니다(2026-12-11 확인). `eraCode`·`classificationCode`·`museumCode1`·`nameEn`도 필터로 동작하지 않았습니다.
+재질·용도·국적·시대·크기(`materialName2`·`purposeName4`·`nationalityName1/2`·`sizeInfo`)는 `/detail` 응답에만 있습니다.
+개발계정 트래픽은 **하루 1,000회**이므로 대량 수집 시 주의하세요(운영계정은 활용사례 등록 시 증액).
+
+### 실시간 검색 프록시 — `supabase/functions/kfolk-search`
+
+정적 사이트에서 OpenAPI를 직접 부르면 인증키가 노출되고 브라우저 CORS에 막힙니다.
+그래서 키를 서버에만 두는 Supabase Edge Function을 두고, 응답은 테이블에 캐시합니다.
+
+```bash
+# 배포된 주소(서울 프로젝트 Tailradar 내 함수)
+# https://gikurqhcebsmsfzponlp.supabase.co/functions/v1/kfolk-search
+curl "…/kfolk-search?q=동검&rows=3"                    # 목록
+curl "…/kfolk-search?mode=detail&id=PS0100100100100638500000"   # 상세
+```
+
+- 시크릿: `DATA_GO_KR_API_KEY` (프로젝트 → Edge Functions → Secrets). 공개 레포·프론트엔드에는 절대 넣지 않습니다.
+- 캐시: `public.kfolk_search_cache`(`supabase/migrations/0001_kfolk_search_cache.sql`, RLS on). 목록 6시간·상세 24시간·코드 7일 TTL로 하루 호출 한도를 지킵니다.
+- 배포(Management API): `POST /v1/projects/{ref}/functions/deploy?slug=kfolk-search` — `metadata={entrypoint_path, verify_jwt:false}`, `file=index.ts`.
+- 프론트엔드는 `assets/js/app.js`의 `LIVE.endpoint`를 바꾸거나 `?live=<url>`로 다른 배포를 가리킬 수 있습니다.
+- 무료 플랜은 프로젝트 2개까지라 **새 프로젝트를 만들지 않고** 서울 프로젝트(`gikurqhcebsmsfzponlp`)에 함수만 추가했습니다.
+
 ---
 
 ## 5. 배포
@@ -178,23 +213,27 @@ python3 scripts/sync_folk_db.py --source folkency --keyword "굿" --limit 5 --dr
 
 ## 6. 개인정보·보안
 
-- 서버·DB·분석 도구를 쓰지 않습니다. 외부 요청은 **첫 로드 시 자기 자신의 정적 파일**뿐입니다(폰트·CDN 미사용).
+- 서버·DB·분석 도구를 쓰지 않습니다. 앱 자체는 정적 파일만으로 동작하고(폰트·CDN 미사용), 외부 요청은 **소장품 검색을 눌렀을 때만** Supabase Edge Function(`supabase/functions/kfolk-search`)으로 나갑니다.
+- 공공데이터 인증키(`DATA_GO_KR_API_KEY`)는 **Edge Function 시크릿에만** 있고 브라우저로 내려오지 않습니다. 프론트엔드·저장소 어디에도 키를 두지 않습니다.
+- 소장품 검색은 검색어·페이지번호만 전송하며, 이용자 식별정보·쿠키를 보내지 않습니다. 프록시는 허용 오리진(공개 사이트·로컬 테스트)에만 응답합니다.
 - 스크랩·폴더·메모·테마는 `localStorage`(`kfc.scraps.v1`, `kfc.folders.v1`, `kfc.combos.v1`, `kfc.theme`)에만 저장됩니다.
 - 브라우저 데이터를 지우면 스크랩도 사라지므로, **내보내기 JSON으로 주기적으로 백업**하세요.
 - 저장소·화면 어디에도 실명·개인 메일을 넣지 않았습니다(표기: `AIorSI · jjoljjol`).
 
 ---
 
-## 7. 검증 기록 (2026-12-09)
+## 7. 검증 기록 (2026-12-11)
 
 | 항목 | 결과 |
 | --- | --- |
 | 데이터 검증 | `validate_data.py --urls` 통과 — 44건, 오류 0, 경고 0 |
 | 출처 URL | 44/44 HTTP 200 + 항목명 일치 확인 |
-| E2E(Playwright, headless Chromium) | **34/34 통과** — `tests/e2e_check.py` |
+| E2E(Playwright, headless Chromium) | **47/47 통과** — `tests/e2e_check.py`(실시간 검색 응답은 route stub으로 검증) |
+| OpenAPI 파서 단위 검증 | `tests/sync_parser_check.py` **12/12 통과** — 실제 응답 형식 표본 |
+| 실시간 검색 실호출 | `kfolk-search` 200 — `q=동검` total **334건**, 상세(세형동검) 재질·시대·크기 반환, 2번째 호출 `cached:true` |
 | 콘솔 오류 | 0 (데스크톱 1440×900, 모바일 390×844) |
 | 가로 넘침 | 0 (`scrollWidth - innerWidth = 0px`, 모든 탭·모달) |
-| 기능 | 검색·분야/분위기 필터·상세 모달·스크랩 저장·폴더·룰렛 잠금·조합 저장·내보내기/가져오기 왕복·테마 전환 확인 |
+| 기능 | 검색·분야/분위기 필터·상세 모달·스크랩 저장·폴더·룰렛 잠금·조합 저장·내보내기/가져오기 왕복·테마 전환·소장품 실시간 검색·새로고침 뒤 스크랩 유지 확인 |
 | 명암 대비 | 다크 본문 14.4:1 / 보조 6.4:1, 라이트 본문 15.1:1 / 보조 5.9:1 (WCAG AA 충족) |
 | PWA | manifest 200, 서비스워커 등록 1개 |
 | 오프라인 | `file://index.html`·`dist/kfolk-single.html` 둘 다 44건 렌더, 콘솔 오류 0, 넘침 0 |
@@ -224,7 +263,10 @@ K-folk-culture/
 │   └── icons/ (favicon.svg, icon-192.png, icon-512.png, icon-maskable-512.png)
 ├── data/ (folklore.json, artifacts.json)
 ├── scripts/ (validate_data.py, build_bundle.py, build_single.py, sync_folk_db.py, generate_icons.py)
-├── tests/ (e2e_check.py)
+├── tests/ (e2e_check.py, sync_parser_check.py)
+├── supabase/
+│   ├── functions/kfolk-search/index.ts        # 실시간 소장품 검색 프록시(키는 시크릿에만)
+│   └── migrations/0001_kfolk_search_cache.sql # 응답 캐시 테이블(TTL)
 ├── dist/ (kfolk-single.html — 파일 하나 휴대용 빌드)
 └── README.md
 ```

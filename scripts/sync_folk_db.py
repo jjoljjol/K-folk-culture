@@ -26,6 +26,7 @@
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
 import re
@@ -108,17 +109,40 @@ def local_name(tag: str) -> str:
 
 
 def xml_items(raw: bytes) -> list[dict]:
-    """data.go.kr XML 응답을 dict 목록으로 변환 (item 태그 기준)."""
+    """data.go.kr XML 응답을 dict 목록으로 변환.
+
+    e뮤지엄 OpenAPI(1371027)의 실제 응답은 행 하나가 <data> 블록이고, 그 안에
+    필드가 <item key="필드명" value="값"/> 로 나열된다. (2026-12-11 실측 확인)
+      <result><list><data>
+        <item key="nameKr" value="세형동검"/><item key="museumName2" value="국립중앙박물관"/>…
+      </data>…</list></result>
+    혹시 자식 요소로 오는 옛 형식(<item><필드명>값</필드명></item>)도 받아 준다.
+    """
     root = ET.fromstring(raw)
     out: list[dict] = []
-    for el in root.iter():
-        if local_name(el.tag) != "item":
+    for block in root.iter():
+        if local_name(block.tag) != "data":
             continue
         row: dict[str, str] = {}
-        for child in el:
-            row[local_name(child.tag)] = (child.text or "").strip()
+        for child in block:
+            if local_name(child.tag) != "item":
+                continue
+            if "key" in child.attrib:
+                row[child.attrib["key"]] = html.unescape(child.attrib.get("value", "")).strip()
+            else:
+                for sub in child:
+                    row[local_name(sub.tag)] = (sub.text or "").strip()
         if row:
             out.append(row)
+
+    if not out:  # 옛 형식: <item> 자체가 한 행인 경우
+        for el in root.iter():
+            if local_name(el.tag) != "item" or "key" in el.attrib:
+                continue
+            row = {local_name(c.tag): (c.text or "").strip() for c in el}
+            if row:
+                out.append(row)
+
     # 중복 제거
     seen, uniq = set(), []
     for r in out:
@@ -127,6 +151,19 @@ def xml_items(raw: bytes) -> list[dict]:
             seen.add(key)
             uniq.append(r)
     return uniq
+
+
+def xml_error(raw: bytes) -> str:
+    """오류 응답이면 '코드: 메시지'를 돌려준다."""
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError:
+        return ""
+    code = (root.findtext("resultCode") or "").strip()
+    msg = (root.findtext("resultMsg") or "").strip()
+    if code and code != "0000":
+        return f"{code}: {msg}"
+    return ""
 
 
 def slugify(text: str) -> str:
@@ -148,9 +185,14 @@ def fetch_emuseum(name: str, limit: int, base: str | None, key: str) -> list[dic
     url = base + cfg["operations"]["list"] + "?" + urllib.parse.urlencode(params, safe="%")
     print(f"GET {url.replace(urllib.parse.quote(key, safe=''), '***')}")
     raw = http_get(url)
+    err = xml_error(raw)
+    if err:
+        print(f"API 오류 — {err}")
+        print("  · 인증키 승인 상태(마이페이지 > 오픈API > 활용신청)와 하루 호출 한도(개발계정 1,000회)를 확인하세요.")
+        return []
     rows = xml_items(raw)
     if not rows:
-        print("응답에서 item을 찾지 못했습니다. 인증키 승인 상태와 요청 파라미터를 확인하세요.")
+        print("응답에서 항목을 찾지 못했습니다. 유물 명칭(nameKr)과 요청 주소를 확인하세요.")
         print(raw[:400].decode("utf-8", "replace"))
     return rows
 
@@ -215,25 +257,56 @@ def to_folklore_item(row: dict, category: str = "신앙") -> dict:
 
 
 def to_artifact_item(row: dict) -> dict:
-    name = row.get("nameKr") or row.get("name") or row.get("relicName") or "이름 없음"
-    rid = row.get("id") or row.get("relicId") or slugify(name)
-    desc = row.get("description") or row.get("content") or row.get("summary") or ""
-    era = row.get("era") or row.get("period") or ""
+    """e뮤지엄 응답 1건 → 앱 스키마(artifact).
+
+    /list 는 이름·소장기관·색인어·이미지 URL 만 주고, 재질·용도·국적·크기는
+    /detail 응답에만 있다. 둘 다 같은 행 형식이므로 있는 필드만 채운다.
+    """
+    rid = (row.get("id") or row.get("relicId") or "").strip()
+    name = (row.get("nameKr") or row.get("name") or "").strip() or "이름 없음"
+    if not rid:
+        rid = slugify(name)
+    hanja = (row.get("nameCn") or "").strip()
+    if not hanja and row.get("name") and row.get("name") != name:
+        hanja = row["name"]
+
+    museum = row.get("museumName2") or ""
+    branch = row.get("museumName3") or ""
+    material = " · ".join(x for x in [row.get("materialName1"), row.get("materialName2")] if x)
+    purpose = " · ".join(x for x in [row.get("purposeName2"), row.get("purposeName4")] if x)
+    nationality = row.get("nationalityName1") or ""
+    period = row.get("nationalityName2") or ""
+    size = row.get("sizeInfo") or row.get("sizeRangeName") or ""
+
+    facts = []
+    if material:
+        facts.append(f"재질 — {material}")
+    if purpose:
+        facts.append(f"용도 — {purpose}")
+    if nationality or period:
+        facts.append("국적·시대 — " + " · ".join(x for x in [nationality, period] if x))
+    if size:
+        facts.append(f"크기 — {size}")
+    if not facts:
+        facts.append(f"{museum or '국립박물관'} 소장품 (소장품번호 {row.get('relicNo') or '—'})")
+
+    summary = " · ".join(x for x in [museum, branch, row.get("indexWord")] if x) or name
+
     return {
         "id": f"import-art-{slugify(str(rid))}",
         "doc_type": "artifact",
         "name": name,
-        "hanja": row.get("nameCn") or "—",
-        "aliases": [x for x in [row.get("nameEn")] if x],
+        "hanja": hanja or "—",
+        "aliases": [],
         "category": "유물·매개체",
-        "sub": row.get("classification") or "자동 수집",
+        "sub": branch or museum or "자동 수집",
         "region": "전국",
-        "place": row.get("excavationSite") or row.get("place") or "",
-        "era": era,
+        "place": museum,
+        "era": period,
         "slots": ["object"],
         "moods": ["신성"],
-        "summary": desc[:300],
-        "facts": [desc] if desc else [],
+        "summary": summary[:300],
+        "facts": facts,
         "source": {
             "label": "국립중앙박물관 e뮤지엄 소장품 정보(OpenAPI)",
             "org": "국립중앙박물관",

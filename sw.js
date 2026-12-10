@@ -5,7 +5,7 @@
    캐시 버전을 올리면 이전 캐시는 activate에서 정리된다. */
 'use strict';
 
-const VERSION = 'kfc-v1.1.0';
+const VERSION = 'kfc-v1.2.0';
 const SHELL = [
   './',
   './index.html',
