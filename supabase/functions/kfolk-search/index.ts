@@ -17,6 +17,10 @@
  *   GET /functions/v1/kfolk-search?mode=detail&id=PS0100100100100638500000
  *   GET /functions/v1/kfolk-search?mode=code&parent=PS04
  *   scope: name(명칭, 기본) | cn(한자명) | index(색인어)
+ *
+ * 이미지
+ *   한 행에 imgThumUriS(75×57)·imgThumUriM(200×153)·imgThumUriL(669×515)·imgUri(원본)가 온다.
+ *   카드용으로는 L(수십 KB)을 쓰고 원본은 imgUri를 쓴다. S는 너무 작아 카드에서 뭉개진다.
  */
 
 const UPSTREAM = "https://apis.data.go.kr/1371027/openapi";
@@ -39,6 +43,8 @@ const DEFAULT_ROWS = 20;
 const MAX_ROWS = 50;
 const MAX_PAGE = 100;
 const ID_RE = /^[A-Za-z0-9]{8,40}$/;
+/* 응답 필드를 바꿀 때 올린다(캐시 키 앞에 붙어 이전 캐시를 비켜 간다) */
+const CACHE_VERSION = 2;
 
 /* 동일 아이솔레이트 안에서의 단기 캐시(콜드 스타트 전까지 유효) */
 const mem = new Map<string, { at: number; body: unknown }>();
@@ -148,7 +154,7 @@ async function upstream(op: string, params: Record<string, string>): Promise<str
 /* ------------------------------------------------------------------- cache */
 
 function cacheKey(parts: (string | number)[]): string {
-  return parts.map((p) => String(p)).join("|").toLowerCase();
+  return ["v" + CACHE_VERSION, ...parts].map((p) => String(p)).join("|").toLowerCase();
 }
 
 async function cacheGet(key: string, ttl: number): Promise<unknown | null> {
@@ -213,8 +219,8 @@ function toListItem(row: Row): Json {
     museum: row["museumName2"] || "",
     branch: row["museumName3"] || "",
     relicNo: row["relicNo"] || "",
-    thumb: https(row["imgThumUriS"] || row["imgThumUriM"] || row["imgUri"]),
-    image: https(row["imgUri"] || row["imgThumUriM"]),
+    thumb: https(row["imgThumUriL"] || row["imgThumUriM"] || row["imgUri"]),
+    image: https(row["imgUri"] || row["imgThumUriL"]),
     url: id ? detailUrl(id) : "",
   };
 }

@@ -623,22 +623,22 @@ select {
   border: 1px solid var(--border-soft);
   border-radius: 10px;
   overflow: hidden;
-  background: #0b0906;
+  background: #f6f4ee;
   aspect-ratio: 4 / 3;
   cursor: pointer;
 }
-.live-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.live-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .live-thumb:hover { border-color: var(--gold); }
-.live-images { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.live-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 4px 0 12px; }
 .live-images a {
   display: block;
-  width: 96px;
-  height: 96px;
+  aspect-ratio: 4 / 3;
   border-radius: 8px;
   overflow: hidden;
   border: 1px solid var(--border-soft);
+  background: #f6f4ee;
 }
-.live-images img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.live-images img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .live-actions { display: flex; justify-content: center; margin-top: 16px; }
 .live-note { margin-top: 18px; font-size: 0.78rem; line-height: 1.65; }
 #live-scope { min-width: 120px; }
